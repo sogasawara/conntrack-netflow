@@ -1,0 +1,15 @@
+[Unit]
+Description=Conntrack Real-Time Connection Dashboard & IPFIX NetFlow Exporter
+After=network.target network-online.target systemd-networkd.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Adjust -listen to bind a specific LAN IP and add -netflow-target <collector-ip>:9995 if exporting IPFIX
+ExecStart=/usr/local/bin/conntrack-dashboard -listen :8080 -proc /proc/net/nf_conntrack
+Restart=on-failure
+RestartSec=5s
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

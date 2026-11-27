@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Router Conntrack Live Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card-bg: #111827;
+      --card-border: #1f293d;
+      --card-hover: #1e293b;
+      --primary: #3b82f6;
+      --primary-glow: rgba(59, 130, 246, 0.25);
+      --accent-cyan: #06b6d4;
+      --accent-green: #10b981;
+      --accent-amber: #f59e0b;
+      --accent-rose: #f43f5e;
+      --accent-purple: #a855f7;
+      --text-main: #f3f4f6;
+      --text-muted: #9ca3af;
+      --text-dim: #6b7280;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg);
+      color: var(--text-main);
+      line-height: 1.5;
+      padding: 24px;
+      min-height: 100vh;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--card-border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-logo {
+      width: 40px;
+      height: 40px;
+      background: linear-gradient(135deg, var(--primary), var(--accent-cyan));
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 20px;
+      box-shadow: 0 0 15px var(--primary-glow);
+    }
+
+    .title-area h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .title-area p {
+      font-size: 0.825rem;
+      color: var(--text-muted);
+    }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .timer-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85rem;
+      background: rgba(31, 41, 61, 0.6);
+      border: 1px solid var(--card-border);
+      padding: 6px 12px;
+      border-radius: 20px;
+      color: var(--accent-cyan);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      background-color: var(--accent-green);
+      border-radius: 50%;
+      box-shadow: 0 0 8px var(--accent-green);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0% { opacity: 0.4; }
+      50% { opacity: 1; }
+      100% { opacity: 0.4; }
+    }
+
+    .btn {
+      background: linear-gradient(135deg, var(--primary), #2563eb);
+      color: white;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-size: 0.875rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 4px 12px var(--primary-glow);
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 16px var(--primary-glow);
+    }
+
+    .grid-stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 20px;
+      transition: border-color 0.2s ease;
+    }
+
+    .card:hover {
+      border-color: #374151;
+    }
+
+    .card-title {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 8px;
+    }
+
+    .card-value {
+      font-size: 1.85rem;
+      font-weight: 700;
+      font-family: 'JetBrains Mono', monospace;
+      letter-spacing: -0.03em;
+    }
+
+    .card-subtext {
+      font-size: 0.775rem;
+      color: var(--text-dim);
+      margin-top: 6px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 0.725rem;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+
+    .badge-tcp { background: rgba(59, 130, 246, 0.2); color: #60a5fa; }
+    .badge-udp { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+    .badge-icmp { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+
+    .badge-ppe {
+      background: rgba(168, 85, 247, 0.25);
+      color: #c084fc;
+      border: 1px solid rgba(168, 85, 247, 0.4);
+      box-shadow: 0 0 8px rgba(168, 85, 247, 0.3);
+    }
+
+    .iface-tag {
+      display: inline-block;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.675rem;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(6, 182, 212, 0.2);
+      color: var(--accent-cyan);
+      border: 1px solid rgba(6, 182, 212, 0.3);
+      text-transform: lowercase;
+    }
+
+    .iface-vpn {
+      background: rgba(245, 158, 11, 0.2);
+      color: var(--accent-amber);
+      border-color: rgba(245, 158, 11, 0.3);
+    }
+
+    .iface-pppoe {
+      background: rgba(168, 85, 247, 0.2);
+      color: var(--accent-purple);
+      border-color: rgba(168, 85, 247, 0.3);
+    }
+
+    .grid-two-col {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 20px;
+      margin-bottom: 24px;
+    }
+
+    .section-header {
+      font-size: 0.95rem;
+      font-weight: 600;
+      margin-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .clickable {
+      cursor: pointer;
+      color: var(--accent-cyan);
+      transition: color 0.15s ease, text-decoration 0.15s ease;
+      word-break: break-all;
+    }
+
+    .clickable:hover {
+      color: #67e8f9;
+      text-decoration: underline;
+    }
+
+    .list-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      font-size: 0.875rem;
+    }
+
+    .list-item:last-child {
+      border-bottom: none;
+    }
+
+    .list-bar-bg {
+      height: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 3px;
+      overflow: hidden;
+      margin-top: 4px;
+    }
+
+    .list-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--primary), var(--accent-cyan));
+      border-radius: 3px;
+      transition: width 0.4s ease;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .table-container {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      overflow-x: auto;
+    }
+
+    .table-toolbar {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--card-border);
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .search-input, .select-input {
+      background: #0f172a;
+      border: 1px solid var(--card-border);
+      color: var(--text-main);
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      outline: none;
+    }
+
+    .search-input:focus, .select-input:focus {
+      border-color: var(--primary);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 0.85rem;
+      min-width: 800px;
+    }
+
+    th {
+      background: #0d1322;
+      padding: 12px 16px;
+      color: var(--text-muted);
+      font-weight: 600;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      border-bottom: 1px solid var(--card-border);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 12px 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+      vertical-align: middle;
+    }
+
+    tr:hover td {
+      background: var(--card-hover);
+    }
+
+    .state-tag {
+      font-size: 0.725rem;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+
+    .state-established { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+    .state-syn { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+    .state-timewait { background: rgba(156, 163, 175, 0.2); color: #d1d5db; }
+    .state-unreplied { background: rgba(244, 63, 94, 0.2); color: #fda4af; }
+
+    /* Visual NAT Diagram Flow Pill */
+    .nat-flow-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.775rem;
+      background: #0f172a;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      flex-wrap: wrap;
+      max-width: 100%;
+      word-break: break-all;
+    }
+
+    .nat-arrow {
+      color: var(--accent-cyan);
+      font-weight: bold;
+    }
+
+    .nat-tag {
+      font-size: 0.675rem;
+      font-weight: 700;
+      padding: 1px 4px;
+      border-radius: 3px;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .nat-tag-snat { background: rgba(59, 130, 246, 0.25); color: #60a5fa; }
+    .nat-tag-dnat { background: rgba(245, 158, 11, 0.25); color: #fbbf24; }
+
+    /* Modal Overlay & Drawer */
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(4px);
+      z-index: 999;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      padding: 16px;
+    }
+
+    .modal-overlay.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal-card {
+      background: #0f172a;
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      width: 96vw;
+      max-width: 1400px;
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.8);
+      overflow: hidden;
+      transform: translateY(20px);
+      transition: transform 0.2s ease;
+    }
+
+    .modal-overlay.active .modal-card {
+      transform: translateY(0);
+    }
+
+    .modal-header {
+      padding: 20px 24px;
+      background: #111827;
+      border-bottom: 1px solid var(--card-border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .modal-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      word-break: break-all;
+    }
+
+    .modal-close {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 1.5rem;
+      cursor: pointer;
+      padding: 4px 8px;
+      border-radius: 6px;
+    }
+
+    .modal-close:hover {
+      color: white;
+      background: rgba(255,255,255,0.1);
+    }
+
+    .modal-body {
+      padding: 24px;
+      overflow-y: auto;
+      overflow-x: auto;
+      flex: 1;
+    }
+
+    .tab-btn {
+      background: #1e293b;
+      color: var(--text-muted);
+      border: 1px solid var(--card-border);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      background: var(--primary);
+      color: white;
+      border-color: var(--primary);
+    }
+
+    footer {
+      margin-top: 32px;
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--text-dim);
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <div class="brand-logo">R4</div>
+      <div class="title-area">
+        <h1>Conntrack Live Dashboard & Interface Correlator</h1>
+        <p>Linux Router • <span id="router-ip" class="mono"></span></p>
+      </div>
+    </div>
+    <div class="header-controls">
+      <div class="timer-badge">
+        <span class="pulse-dot"></span>
+        <span>Auto-refresh: <strong id="countdown">60</strong>s</span>
+      </div>
+      <button class="btn" onclick="fetchData()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M2.13 15.57a10 10 0 1 0 0.57-8.38l5.67-5.67"/></svg>
+        Refresh Now
+      </button>
+    </div>
+  </header>
+
+  <!-- Key Metrics Row -->
+  <div class="grid-stats">
+    <div class="card">
+      <div class="card-title">Total Active Flows</div>
+      <div class="card-value" id="val-total-flows">--</div>
+      <div class="card-subtext">
+        <span id="val-ipv4">-- IPv4</span> • <span id="val-ipv6">-- IPv6</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">PPE Hardware Offload</div>
+      <div class="card-value" style="color: #c084fc;" id="val-offloaded">--</div>
+      <div class="card-subtext">
+        <span class="badge badge-ppe">⚡ MT7988A PPE Engine</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">NAT Translations</div>
+      <div class="card-value" style="color: #f59e0b;" id="val-nat-count">--</div>
+      <div class="card-subtext">
+        SNAT & DNAT Flow Correlation
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Traffic Split (Out / In)</div>
+      <div class="card-value" style="color: #60a5fa;" id="val-direction-split">--</div>
+      <div class="card-subtext" id="val-direction-sub">
+        -- Outbound • -- Inbound/Proxy
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Total Tracked Traffic</div>
+      <div class="card-value" style="color: #34d399;" id="val-total-bytes">--</div>
+      <div class="card-subtext">
+        Parsed in <span id="val-parse-time" class="mono">--</span> ms
+      </div>
+    </div>
+  </div>
+
+  <!-- Three Column Analysis -->
+  <div class="grid-two-col">
+    <!-- Top LAN Talkers -->
+    <div class="card">
+      <div class="section-header">
+        <span>Top Local Devices (LAN)</span>
+        <span class="card-title">By Active Flows</span>
+      </div>
+      <div id="top-local-list">
+        <div style="color: var(--text-dim); text-align: center; padding: 20px;">Loading stats...</div>
+      </div>
+    </div>
+
+    <!-- Outbound Destination Ports -->
+    <div class="card">
+      <div class="section-header">
+        <span>Outbound Remote Ports</span>
+        <span class="card-title">LAN Client Web/App Traffic</span>
+      </div>
+      <div id="top-outbound-ports-list">
+        <div style="color: var(--text-dim); text-align: center; padding: 20px;">Loading stats...</div>
+      </div>
+    </div>
+
+    <!-- Inbound & Service Ports (HAProxy/NFT) -->
+    <div class="card">
+      <div class="section-header">
+        <span>Inbound & Listener Ports</span>
+        <span class="card-title">HAProxy, DNS & Router Services</span>
+      </div>
+      <div id="top-inbound-ports-list">
+        <div style="color: var(--text-dim); text-align: center; padding: 20px;">Loading stats...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Active Connection Table -->
+  <div class="table-container">
+    <div class="table-toolbar">
+      <div style="font-weight: 600;">Active Flow Explorer & NAT Correlator (<span id="flow-count">0</span> showing)</div>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+        <input type="text" id="search-box" class="search-input" placeholder="Filter IP, Port, or NAT..." oninput="filterTable()">
+        <select id="proto-filter" class="select-input" onchange="filterTable()">
+          <option value="">All Protocols</option>
+          <option value="tcp">TCP</option>
+          <option value="udp">UDP</option>
+          <option value="icmp">ICMP</option>
+        </select>
+        <select id="direction-filter" class="select-input" onchange="filterTable()">
+          <option value="">All Directions</option>
+          <option value="outbound">Outbound (LAN ➔ Internet)</option>
+          <option value="inbound">Inbound (Internet ➔ HAProxy/DNAT)</option>
+          <option value="local">Local Router Traffic</option>
+        </select>
+        <select id="offload-filter" class="select-input" onchange="filterTable()">
+          <option value="">All Flows</option>
+          <option value="offload">⚡ PPE Offloaded Only</option>
+          <option value="nat">NAT Translated Only</option>
+        </select>
+      </div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Proto</th>
+          <th>State / Acceleration</th>
+          <th>Flow Direction & NAT Translation Path</th>
+          <th>Original Bytes</th>
+          <th>Reply Bytes</th>
+          <th>TTL</th>
+        </tr>
+      </thead>
+      <tbody id="flows-body">
+        <tr>
+          <td colspan="6" style="text-align: center; color: var(--text-dim); padding: 30px;">
+            Loading active connection flows...
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Modal Drill-Down Drawer -->
+  <div id="modal-overlay" class="modal-overlay" onclick="closeModalOnBg(event)">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span id="modal-icon">🔍</span>
+          <span id="modal-target-title" class="mono">--</span>
+        </div>
+        <button class="modal-close" onclick="closeModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <!-- Target Summary Cards -->
+        <div class="grid-stats" style="margin-bottom: 20px;">
+          <div class="card">
+            <div class="card-title">Active Connections</div>
+            <div class="card-value" id="modal-stat-count">0</div>
+          </div>
+          <div class="card">
+            <div class="card-title">Total Bandwidth</div>
+            <div class="card-value" style="color: #34d399;" id="modal-stat-bytes">0 B</div>
+          </div>
+          <div class="card">
+            <div class="card-title">PPE Offloaded</div>
+            <div class="card-value" style="color: #c084fc;" id="modal-stat-ppe">0</div>
+          </div>
+          <div class="card">
+            <div class="card-title">NAT Translated</div>
+            <div class="card-value" style="color: #f59e0b;" id="modal-stat-nat">0</div>
+          </div>
+        </div>
+
+        <!-- Direction Filter Tabs inside Modal -->
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 10px;">
+          <div style="font-weight: 600; font-size: 0.95rem;">
+            Active Flows involving <span id="modal-subtitle" class="mono clickable">--</span>
+          </div>
+          <div style="display: flex; gap: 6px;">
+            <button id="modal-tab-all" class="tab-btn active" onclick="switchModalDirection('')">All Flows</button>
+            <button id="modal-tab-outbound" class="tab-btn" onclick="switchModalDirection('outbound')">Outbound Only</button>
+            <button id="modal-tab-inbound" class="tab-btn" onclick="switchModalDirection('inbound')">Inbound / HAProxy</button>
+            <button id="modal-tab-local" class="tab-btn" onclick="switchModalDirection('local')">Local Router</button>
+          </div>
+        </div>
+
+        <!-- Filtered Table -->
+        <div class="table-container" style="overflow-x: auto;">
+          <table style="min-width: 1000px;">
+            <thead>
+              <tr>
+                <th>Proto</th>
+                <th>State</th>
+                <th>Flow Path & Mappings</th>
+                <th>Bytes (Orig / Reply)</th>
+              </tr>
+            </thead>
+            <tbody id="modal-table-body">
+              <tr><td colspan="4" style="text-align: center; padding: 20px;">Loading details...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    Router Connection Tracker & Interface Correlator • Refreshes every 60s
+  </footer>
+
+  <script>
+    let countdownSecs = 60;
+    let rawFlows = [];
+    let currentModalTarget = { type: '', value: '', direction: '' };
+    let currentModalFlows = [];
+
+    function formatBytes(bytes) {
+      if (!bytes || bytes === 0) return '0 B';
+      const k = 1024;
+      const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    }
+
+    function renderIfaceBadge(iface) {
+      if (!iface) return '';
+      let cls = 'iface-tag';
+      if (iface.includes('vpn') || iface.includes('wg') || iface.includes('tun')) cls += ' iface-vpn';
+      if (iface.includes('pppoe')) cls += ' iface-pppoe';
+      return `<span class="${cls}">${iface}</span> `;
+    }
+
+    function portName(port, isLocalService = false) {
+      if (port === 443) return isLocalService ? '443 (HAProxy Reverse Proxy)' : '443 (HTTPS)';
+      if (port === 80) return isLocalService ? '80 (HAProxy HTTP)' : '80 (HTTP)';
+      if (port === 53) return '53 (BIND DNS)';
+      if (port === 22) return '22 (Router SSH)';
+      if (port === 81) return '81 (Conntrack Dashboard)';
+      if (port === 51820) return '51820 (WireGuard)';
+      if (port === 8443) return '8443 (HAProxy Alt)';
+      if (port === 123) return '123 (NTP)';
+      return port;
+    }
+
+    async function fetchData() {
+      countdownSecs = 60;
+      document.getElementById('countdown').innerText = countdownSecs;
+
+      try {
+        const [statsRes, flowsRes] = await Promise.all([
+          fetch('/api/stats'),
+          fetch('/api/flows?limit=300')
+        ]);
+
+        if (statsRes.ok) {
+          const stats = await statsRes.json();
+          renderStats(stats);
+        }
+
+        if (flowsRes.ok) {
+          rawFlows = await flowsRes.json();
+          renderFlows(rawFlows);
+        }
+      } catch (err) {
+        console.error('Error fetching data:', err);
+      }
+    }
+
+    function renderStats(stats) {
+      document.getElementById('val-total-flows').innerText = stats.total_flows.toLocaleString();
+      document.getElementById('val-ipv4').innerText = `${stats.ipv4_flows} IPv4`;
+      document.getElementById('val-ipv6').innerText = `${stats.ipv6_flows} IPv6`;
+
+      document.getElementById('val-offloaded').innerText = (stats.total_offloaded_flows || 0).toLocaleString();
+      document.getElementById('val-nat-count').innerText = (stats.total_nat_flows || 0).toLocaleString();
+
+      const outboundCount = stats.by_direction.outbound || 0;
+      const inboundCount = (stats.by_direction.inbound || 0) + (stats.by_direction.local || 0);
+      document.getElementById('val-direction-split').innerText = `${outboundCount} / ${inboundCount}`;
+      document.getElementById('val-direction-sub').innerText = `${outboundCount} Outbound • ${inboundCount} Inbound/Proxy`;
+
+      document.getElementById('val-total-bytes').innerText = formatBytes(stats.total_bytes);
+      document.getElementById('val-parse-time').innerText = stats.parse_duration_ms.toFixed(1);
+
+      renderIPList('top-local-list', stats.top_local_ips);
+      renderPortList('top-outbound-ports-list', stats.top_outbound_ports, false, 'outbound');
+      renderPortList('top-inbound-ports-list', stats.top_inbound_ports, true, 'inbound');
+    }
+
+    function renderIPList(elementId, items) {
+      const container = document.getElementById(elementId);
+      if (!items || items.length === 0) {
+        container.innerHTML = '<div style="color: var(--text-dim); text-align: center; padding: 15px;">No traffic recorded</div>';
+        return;
+      }
+      const maxVal = items[0].count;
+      container.innerHTML = items.slice(0, 7).map(item => `
+        <div class="list-item">
+          <div>
+            <div class="mono clickable" onclick="openModal('ip', '${item.ip}')" style="font-weight: 600;">
+              ${renderIfaceBadge(item.iface)}${item.ip}
+            </div>
+            <div class="list-bar-bg" style="width: 200px;">
+              <div class="list-bar-fill" style="width: ${(item.count / maxVal * 100)}%;"></div>
+            </div>
+          </div>
+          <div style="text-align: right;">
+            <span class="mono" style="font-weight: 600;">${item.count} flows</span>
+            <div style="font-size: 0.75rem; color: var(--text-dim);">${formatBytes(item.bytes)} ${item.offloaded ? `• ⚡${item.offloaded}` : ''}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderPortList(elementId, items, isLocalService, direction) {
+      const container = document.getElementById(elementId);
+      if (!items || items.length === 0) {
+        container.innerHTML = '<div style="color: var(--text-dim); text-align: center; padding: 15px;">No port traffic recorded</div>';
+        return;
+      }
+      const maxVal = items[0].count;
+      container.innerHTML = items.slice(0, 7).map(item => `
+        <div class="list-item">
+          <div>
+            <div class="mono clickable" onclick="openModal('port', ${item.port}, '${direction}')" style="font-weight: 600;">Port ${portName(item.port, isLocalService)}</div>
+            <div class="list-bar-bg" style="width: 200px;">
+              <div class="list-bar-fill" style="width: ${(item.count / maxVal * 100)}%;"></div>
+            </div>
+          </div>
+          <div style="text-align: right;">
+            <span class="mono" style="font-weight: 600;">${item.count} flows</span>
+            <div style="font-size: 0.75rem; color: var(--text-dim);">${formatBytes(item.bytes)}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderNATFlowPath(f) {
+      const srcStr = `${renderIfaceBadge(f.src_iface)}<span class="clickable" onclick="openModal('ip', '${f.src_ip}')">${f.src_ip}</span>:<span class="clickable" onclick="openModal('port', ${f.src_port})">${f.src_port}</span>`;
+      const dstStr = `${renderIfaceBadge(f.dst_iface)}<span class="clickable" onclick="openModal('ip', '${f.dst_ip}')">${f.dst_ip}</span>:<span class="clickable" onclick="openModal('port', ${f.dst_port})">${f.dst_port}</span>`;
+
+      if (!f.is_nat) {
+        return `<div class="nat-flow-pill">${srcStr} <span class="nat-arrow">➔</span> ${dstStr}</div>`;
+      }
+
+      const transStr = `${renderIfaceBadge(f.translated_iface)}<span class="clickable" onclick="openModal('ip', '${f.translated_ip}')">${f.translated_ip}</span>:<span class="clickable" onclick="openModal('port', ${f.translated_port})">${f.translated_port}</span>`;
+
+      if (f.nat_type === 'SNAT') {
+        return `
+          <div class="nat-flow-pill">
+            <span class="nat-tag nat-tag-snat">SNAT</span>
+            ${srcStr} <span class="nat-arrow">➔</span> [${transStr}] <span class="nat-arrow">➔</span> ${dstStr}
+          </div>
+        `;
+      } else {
+        const tagLabel = f.is_local_service ? 'HAProxy/Local' : 'DNAT';
+        return `
+          <div class="nat-flow-pill">
+            <span class="nat-tag nat-tag-dnat">${tagLabel}</span>
+            ${srcStr} <span class="nat-arrow">➔</span> [${transStr}] <span class="nat-arrow">➔</span> ${dstStr}
+          </div>
+        `;
+      }
+    }
+
+    function renderFlows(flows) {
+      document.getElementById('flow-count').innerText = flows.length;
+      const tbody = document.getElementById('flows-body');
+
+      if (flows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: var(--text-dim); padding: 20px;">No matching flows found</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = flows.map(f => {
+        let protoBadge = `<span class="badge badge-${f.protocol}">${f.protocol}</span>`;
+        let stateClass = 'state-established';
+        if (f.state === 'SYN_SENT') stateClass = 'state-syn';
+        if (f.state === 'TIME_WAIT') stateClass = 'state-timewait';
+        if (f.state === 'UNREPLIED') stateClass = 'state-unreplied';
+
+        let badgesHtml = `<span class="state-tag ${stateClass}">${f.state}</span>`;
+        if (f.is_hw_offloaded) {
+          badgesHtml += ` <span class="badge badge-ppe" title="MediaTek MT7988A PPE Engine Offloaded">⚡ PPE HW Offload</span>`;
+        }
+
+        return `
+          <tr>
+            <td>${protoBadge}</td>
+            <td>${badgesHtml}</td>
+            <td>${renderNATFlowPath(f)}</td>
+            <td class="mono">${formatBytes(f.bytes_orig)}</td>
+            <td class="mono">${formatBytes(f.bytes_reply)}</td>
+            <td class="mono" style="color: var(--text-dim);">${f.timeout}s</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function filterTable() {
+      const search = document.getElementById('search-box').value.toLowerCase();
+      const proto = document.getElementById('proto-filter').value.toLowerCase();
+      const direction = document.getElementById('direction-filter').value;
+      const offloadVal = document.getElementById('offload-filter').value;
+
+      const filtered = rawFlows.filter(f => {
+        if (proto && f.protocol.toLowerCase() !== proto) return false;
+        if (direction && f.direction !== direction) return false;
+        if (offloadVal === 'offload' && !f.is_hw_offloaded) return false;
+        if (offloadVal === 'nat' && !f.is_nat) return false;
+
+        if (search) {
+          const match = f.src_ip.toLowerCase().includes(search) ||
+                        f.dst_ip.toLowerCase().includes(search) ||
+                        (f.translated_ip && f.translated_ip.toLowerCase().includes(search)) ||
+                        (f.src_iface && f.src_iface.toLowerCase().includes(search)) ||
+                        (f.dst_iface && f.dst_iface.toLowerCase().includes(search)) ||
+                        f.src_port.toString() === search ||
+                        f.dst_port.toString() === search ||
+                        f.nat_type.toLowerCase().includes(search);
+          if (!match) return false;
+        }
+        return true;
+      });
+
+      renderFlows(filtered);
+    }
+
+    async function openModal(type, value, direction = '') {
+      currentModalTarget = { type, value, direction };
+      const modal = document.getElementById('modal-overlay');
+      const titleEl = document.getElementById('modal-target-title');
+      const subTitleEl = document.getElementById('modal-subtitle');
+      const iconEl = document.getElementById('modal-icon');
+
+      if (type === 'ip') {
+        iconEl.innerText = '🌐 Host Inspection';
+        titleEl.innerText = `IP: ${value}`;
+        subTitleEl.innerText = value;
+      } else {
+        iconEl.innerText = '🔌 Port Inspection';
+        const dirLabel = direction ? ` (${direction.toUpperCase()})` : '';
+        titleEl.innerText = `Port: ${value}${dirLabel}`;
+        subTitleEl.innerText = `Port ${value}${dirLabel}`;
+      }
+
+      // Reset modal tab active state
+      updateModalTabButtons(direction);
+      modal.classList.add('active');
+
+      await loadModalFlows();
+    }
+
+    function updateModalTabButtons(direction) {
+      ['all', 'outbound', 'inbound', 'local'].forEach(dir => {
+        const btn = document.getElementById(`modal-tab-${dir}`);
+        if (btn) btn.classList.remove('active');
+      });
+      const activeDir = direction || 'all';
+      const activeBtn = document.getElementById(`modal-tab-${activeDir}`);
+      if (activeBtn) activeBtn.classList.add('active');
+    }
+
+    async function switchModalDirection(direction) {
+      currentModalTarget.direction = direction;
+      updateModalTabButtons(direction);
+      await loadModalFlows();
+    }
+
+    async function loadModalFlows() {
+      const { type, value, direction } = currentModalTarget;
+      try {
+        let param = type === 'ip' ? `ip=${encodeURIComponent(value)}` : `port=${value}`;
+        if (direction) {
+          param += `&direction=${encodeURIComponent(direction)}`;
+        }
+        const res = await fetch(`/api/flows?${param}&limit=250`);
+        if (res.ok) {
+          currentModalFlows = await res.json();
+          renderModalDetails(currentModalFlows);
+        }
+      } catch (err) {
+        console.error('Failed to load modal details:', err);
+      }
+    }
+
+    function renderModalDetails(flows) {
+      let totalBytes = 0;
+      let ppeCount = 0;
+      let natCount = 0;
+
+      flows.forEach(f => {
+        totalBytes += (f.bytes_orig + f.bytes_reply);
+        if (f.is_hw_offloaded) ppeCount++;
+        if (f.is_nat) natCount++;
+      });
+
+      document.getElementById('modal-stat-count').innerText = flows.length;
+      document.getElementById('modal-stat-bytes').innerText = formatBytes(totalBytes);
+      document.getElementById('modal-stat-ppe').innerText = ppeCount;
+      document.getElementById('modal-stat-nat').innerText = natCount;
+
+      const tbody = document.getElementById('modal-table-body');
+      if (flows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align: center; color: var(--text-dim); padding: 20px;">No active connections found for this target/direction</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = flows.map(f => `
+        <tr>
+          <td><span class="badge badge-${f.protocol}">${f.protocol}</span></td>
+          <td>
+            <span class="state-tag state-established">${f.state}</span>
+            ${f.is_hw_offloaded ? '<span class="badge badge-ppe">⚡ PPE</span>' : ''}
+          </td>
+          <td>${renderNATFlowPath(f)}</td>
+          <td class="mono">${formatBytes(f.bytes_orig)} / ${formatBytes(f.bytes_reply)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function closeModal() {
+      document.getElementById('modal-overlay').classList.remove('active');
+    }
+
+    function closeModalOnBg(e) {
+      if (e.target.id === 'modal-overlay') {
+        closeModal();
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeModal();
+    });
+
+    setInterval(() => {
+      countdownSecs--;
+      if (countdownSecs <= 0) {
+        fetchData();
+      } else {
+        document.getElementById('countdown').innerText = countdownSecs;
+      }
+    }, 1000);
+
+    document.getElementById('router-ip').innerText = window.location.host || 'localhost';
+    fetchData();
+  </script>
+</body>
+</html>

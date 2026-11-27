@@ -1,0 +1,12 @@
+# Binaries
+conntrack-dashboard
+conntrack-dashboard-arm64
+*.exe
+*.test
+
+# OS / Editor
+.DS_Store
+*.swp
+*.swo
+.idea/
+.vscode/
