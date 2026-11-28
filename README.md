@@ -152,3 +152,7 @@ make deploy ROUTER_HOST=root@your-router
 ```bash
 go test -v ./...
 ```
+
+## License
+
+Licensed under the [MIT License](LICENSE). Provided as-is without warranty.
