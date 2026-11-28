@@ -229,7 +229,7 @@ func TestAuthHTTPFlowAndRateLimiting(t *testing.T) {
 
 	srv := NewServer("127.0.0.1:0", "/nonexistent", "", false)
 	srv.mu.Lock()
-	srv.lastStats = StatsSummary{TotalFlows: 42}
+	srv.lastStats = StatsSummary{TotalFlows: 42, ParsedAt: time.Now()}
 	srv.lastFlows = []Flow{{Protocol: "tcp", SrcIP: "192.168.1.10", DstIP: "1.1.1.1"}}
 	srv.mu.Unlock()
 
@@ -246,8 +246,18 @@ func TestAuthHTTPFlowAndRateLimiting(t *testing.T) {
 		return http.ErrUseLastResponse
 	}
 
-	// 1. Unauthenticated / redirects to /login
-	resp, err := client.Get(ts.URL + "/")
+	// 1. Unauthenticated /healthz returns 200 ok (and 503 when collector errored)
+	resp, err := client.Get(ts.URL + "/healthz")
+	if err != nil {
+		t.Fatalf("GET /healthz: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 for /healthz, got %d", resp.StatusCode)
+	}
+
+	// 1b. Unauthenticated / redirects to /login
+	resp, err = client.Get(ts.URL + "/")
 	if err != nil {
 		t.Fatalf("GET /: %v", err)
 	}
@@ -352,6 +362,19 @@ func TestAuthHTTPFlowAndRateLimiting(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("expected 401 after logout, got %d", resp.StatusCode)
+	}
+
+	// 8b. Unauthenticated /healthz reports 503 unavailable if lastErr is set
+	srv.mu.Lock()
+	srv.lastErr = fs.ErrNotExist
+	srv.mu.Unlock()
+	resp, err = client.Get(ts.URL + "/healthz")
+	if err != nil {
+		t.Fatalf("GET /healthz unhealthy: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503 for unhealthy /healthz, got %d", resp.StatusCode)
 	}
 
 	// 9. Rate limiter triggers 429 after loginMaxFailures

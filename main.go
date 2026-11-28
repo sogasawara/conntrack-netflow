@@ -204,6 +204,30 @@ func (s *Server) handleAPIFlows(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(filtered)
 }
 
+func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	s.mu.RLock()
+	err := s.lastErr
+	parsedAt := s.lastStats.ParsedAt
+	s.mu.RUnlock()
+
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+
+	if err != nil || parsedAt.IsZero() {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte("unavailable\n"))
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte("ok\n"))
+}
+
 func buildHTTPHandler(server *Server, authMgr *AuthManager, staticSubFS fs.FS) http.Handler {
 	protectedMux := http.NewServeMux()
 	protectedMux.HandleFunc("/api/stats", server.handleAPIStats)
@@ -211,6 +235,7 @@ func buildHTTPHandler(server *Server, authMgr *AuthManager, staticSubFS fs.FS) h
 	protectedMux.Handle("/", http.FileServer(http.FS(staticSubFS)))
 
 	rootMux := http.NewServeMux()
+	rootMux.HandleFunc("/healthz", server.handleHealthz)
 	rootMux.HandleFunc("/login", authMgr.HandleLogin)
 	rootMux.HandleFunc("/logout", authMgr.HandleLogout)
 	rootMux.HandleFunc("/auth/config", authMgr.HandleAuthConfig)
