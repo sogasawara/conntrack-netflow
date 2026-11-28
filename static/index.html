@@ -134,6 +134,19 @@
       box-shadow: 0 6px 16px var(--primary-glow);
     }
 
+    .btn-secondary {
+      background: rgba(31, 41, 61, 0.7);
+      border: 1px solid var(--card-border);
+      color: var(--text-muted);
+      box-shadow: none;
+    }
+
+    .btn-secondary:hover {
+      color: var(--text-main);
+      border-color: #374151;
+      box-shadow: none;
+    }
+
     .grid-stats {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -517,6 +530,9 @@
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M2.13 15.57a10 10 0 1 0 0.57-8.38l5.67-5.67"/></svg>
         Refresh Now
       </button>
+      <button id="logout-btn" class="btn btn-secondary" style="display: none;" onclick="logout()" title="Sign out">
+        Sign Out
+      </button>
     </div>
   </header>
 
@@ -727,12 +743,26 @@
       return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
     }
 
+    // Flow fields originate from /proc and interface names, not from this page;
+    // escape them before they are interpolated into innerHTML.
+    function esc(value) {
+      return String(value ?? '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    // Encode a value as a JS string literal that is safe inside an inline
+    // handler attribute, e.g. onclick="openModal('ip', ${jsArg(ip)})".
+    function jsArg(value) {
+      return esc(JSON.stringify(String(value ?? '')));
+    }
+
     function renderIfaceBadge(iface) {
       if (!iface) return '';
       let cls = 'iface-tag';
       if (iface.includes('vpn') || iface.includes('wg') || iface.includes('tun')) cls += ' iface-vpn';
       if (iface.includes('pppoe')) cls += ' iface-pppoe';
-      return `<span class="${cls}">${iface}</span> `;
+      return `<span class="${cls}">${esc(iface)}</span> `;
     }
 
     function portName(port, isLocalService = false) {
@@ -747,6 +777,17 @@
       return port;
     }
 
+    async function logout() {
+      try {
+        await fetch('/logout', {
+          method: 'POST',
+          headers: { 'Accept': 'application/json' }
+        });
+      } finally {
+        window.location.href = '/login';
+      }
+    }
+
     async function fetchData() {
       countdownSecs = 60;
       document.getElementById('countdown').innerText = countdownSecs;
@@ -756,6 +797,17 @@
           fetch('/api/stats'),
           fetch('/api/flows?limit=300')
         ]);
+
+        if (statsRes.status === 401 || flowsRes.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
+
+        const authEnabled = statsRes.headers.get('X-Auth-Enabled');
+        const logoutBtn = document.getElementById('logout-btn');
+        if (logoutBtn && authEnabled === 'true') {
+          logoutBtn.style.display = 'inline-flex';
+        }
 
         if (statsRes.ok) {
           const stats = await statsRes.json();
@@ -802,8 +854,8 @@
       container.innerHTML = items.slice(0, 7).map(item => `
         <div class="list-item">
           <div>
-            <div class="mono clickable" onclick="openModal('ip', '${item.ip}')" style="font-weight: 600;">
-              ${renderIfaceBadge(item.iface)}${item.ip}
+            <div class="mono clickable" onclick="openModal('ip', ${jsArg(item.ip)})" style="font-weight: 600;">
+              ${renderIfaceBadge(item.iface)}${esc(item.ip)}
             </div>
             <div class="list-bar-bg" style="width: 200px;">
               <div class="list-bar-fill" style="width: ${(item.count / maxVal * 100)}%;"></div>
@@ -841,14 +893,14 @@
     }
 
     function renderNATFlowPath(f) {
-      const srcStr = `${renderIfaceBadge(f.src_iface)}<span class="clickable" onclick="openModal('ip', '${f.src_ip}')">${f.src_ip}</span>:<span class="clickable" onclick="openModal('port', ${f.src_port})">${f.src_port}</span>`;
-      const dstStr = `${renderIfaceBadge(f.dst_iface)}<span class="clickable" onclick="openModal('ip', '${f.dst_ip}')">${f.dst_ip}</span>:<span class="clickable" onclick="openModal('port', ${f.dst_port})">${f.dst_port}</span>`;
+      const srcStr = `${renderIfaceBadge(f.src_iface)}<span class="clickable" onclick="openModal('ip', ${jsArg(f.src_ip)})">${esc(f.src_ip)}</span>:<span class="clickable" onclick="openModal('port', ${f.src_port})">${f.src_port}</span>`;
+      const dstStr = `${renderIfaceBadge(f.dst_iface)}<span class="clickable" onclick="openModal('ip', ${jsArg(f.dst_ip)})">${esc(f.dst_ip)}</span>:<span class="clickable" onclick="openModal('port', ${f.dst_port})">${f.dst_port}</span>`;
 
       if (!f.is_nat) {
         return `<div class="nat-flow-pill">${srcStr} <span class="nat-arrow">➔</span> ${dstStr}</div>`;
       }
 
-      const transStr = `${renderIfaceBadge(f.translated_iface)}<span class="clickable" onclick="openModal('ip', '${f.translated_ip}')">${f.translated_ip}</span>:<span class="clickable" onclick="openModal('port', ${f.translated_port})">${f.translated_port}</span>`;
+      const transStr = `${renderIfaceBadge(f.translated_iface)}<span class="clickable" onclick="openModal('ip', ${jsArg(f.translated_ip)})">${esc(f.translated_ip)}</span>:<span class="clickable" onclick="openModal('port', ${f.translated_port})">${f.translated_port}</span>`;
 
       if (f.nat_type === 'SNAT') {
         return `
@@ -878,13 +930,13 @@
       }
 
       tbody.innerHTML = flows.map(f => {
-        let protoBadge = `<span class="badge badge-${f.protocol}">${f.protocol}</span>`;
+        let protoBadge = `<span class="badge badge-${esc(f.protocol)}">${esc(f.protocol)}</span>`;
         let stateClass = 'state-established';
         if (f.state === 'SYN_SENT') stateClass = 'state-syn';
         if (f.state === 'TIME_WAIT') stateClass = 'state-timewait';
         if (f.state === 'UNREPLIED') stateClass = 'state-unreplied';
 
-        let badgesHtml = `<span class="state-tag ${stateClass}">${f.state}</span>`;
+        let badgesHtml = `<span class="state-tag ${stateClass}">${esc(f.state)}</span>`;
         if (f.is_hw_offloaded) {
           badgesHtml += ` <span class="badge badge-ppe" title="MediaTek MT7988A PPE Engine Offloaded">⚡ PPE HW Offload</span>`;
         }
@@ -980,6 +1032,10 @@
           param += `&direction=${encodeURIComponent(direction)}`;
         }
         const res = await fetch(`/api/flows?${param}&limit=250`);
+        if (res.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
         if (res.ok) {
           currentModalFlows = await res.json();
           renderModalDetails(currentModalFlows);
@@ -1013,9 +1069,9 @@
 
       tbody.innerHTML = flows.map(f => `
         <tr>
-          <td><span class="badge badge-${f.protocol}">${f.protocol}</span></td>
+          <td><span class="badge badge-${esc(f.protocol)}">${esc(f.protocol)}</span></td>
           <td>
-            <span class="state-tag state-established">${f.state}</span>
+            <span class="state-tag state-established">${esc(f.state)}</span>
             ${f.is_hw_offloaded ? '<span class="badge badge-ppe">⚡ PPE</span>' : ''}
           </td>
           <td>${renderNATFlowPath(f)}</td>

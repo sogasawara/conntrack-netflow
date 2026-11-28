@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign In • Router Conntrack Live Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card-bg: #111827;
+      --card-border: #1f293d;
+      --primary: #3b82f6;
+      --primary-glow: rgba(59, 130, 246, 0.25);
+      --accent-cyan: #06b6d4;
+      --accent-rose: #f43f5e;
+      --text-main: #f3f4f6;
+      --text-muted: #9ca3af;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .login-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 32px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .brand-logo {
+      width: 42px;
+      height: 42px;
+      background: linear-gradient(135deg, var(--primary), var(--accent-cyan));
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 18px;
+      box-shadow: 0 0 15px var(--primary-glow);
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      font-size: 1.125rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand p {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .field {
+      margin-bottom: 16px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    input {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      color: var(--text-main);
+      padding: 10px 12px;
+      font-size: 0.925rem;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-glow);
+    }
+
+    .error-banner {
+      display: none;
+      background: rgba(244, 63, 94, 0.12);
+      border: 1px solid rgba(244, 63, 94, 0.35);
+      color: #fda4af;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.85rem;
+      margin-bottom: 16px;
+    }
+
+    .btn {
+      width: 100%;
+      background: linear-gradient(135deg, var(--primary), #2563eb);
+      color: white;
+      border: none;
+      padding: 11px 16px;
+      border-radius: 8px;
+      font-size: 0.925rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+      box-shadow: 0 4px 12px var(--primary-glow);
+      margin-top: 4px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      text-decoration: none;
+    }
+
+    .btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 16px var(--primary-glow);
+    }
+
+    .btn:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+
+    .btn-sso {
+      background: rgba(31, 41, 61, 0.85);
+      border: 1px solid var(--card-border);
+      color: var(--text-main);
+      box-shadow: none;
+    }
+
+    .btn-sso:hover {
+      border-color: var(--primary);
+      background: #1e293b;
+      box-shadow: none;
+    }
+
+    .divider {
+      display: none;
+      align-items: center;
+      gap: 12px;
+      margin: 18px 0;
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .divider::before,
+    .divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--card-border);
+    }
+  </style>
+</head>
+<body>
+  <main class="login-card">
+    <div class="brand">
+      <div class="brand-logo">R4</div>
+      <div>
+        <h1>Conntrack Dashboard</h1>
+        <p>Sign in to view live connection state</p>
+      </div>
+    </div>
+
+    <div id="error-banner" class="error-banner" role="alert"></div>
+
+    <form id="login-form" method="post" action="/login">
+      <div class="field">
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" autocomplete="username" required autofocus>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+      </div>
+      <button id="submit-btn" class="btn" type="submit">Sign In</button>
+    </form>
+
+    <div id="auth-divider" class="divider">or</div>
+
+    <a id="sso-btn" class="btn btn-sso" href="/auth/oidc/login" style="display: none;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+      </svg>
+      <span id="sso-label">Sign in with SSO</span>
+    </a>
+  </main>
+
+  <script>
+    const form = document.getElementById('login-form');
+    const errBox = document.getElementById('error-banner');
+    const submitBtn = document.getElementById('submit-btn');
+    const divider = document.getElementById('auth-divider');
+    const ssoBtn = document.getElementById('sso-btn');
+    const ssoLabel = document.getElementById('sso-label');
+
+    const errorMessages = {
+      sso_denied: 'SSO sign-in was cancelled or denied by the identity provider.',
+      sso_state: 'SSO session expired or invalid. Please try signing in again.',
+      sso_unavailable: 'Could not reach the SSO identity provider.',
+      sso_unauthorized: 'Your account is not authorized to access this dashboard.',
+      sso_error: 'SSO sign-in failed. Check server logs for details.'
+    };
+
+    const params = new URLSearchParams(window.location.search);
+    const errCode = params.get('error');
+    if (errCode) {
+      errBox.textContent = errorMessages[errCode] || 'Authentication failed.';
+      errBox.style.display = 'block';
+    }
+
+    (async function loadAuthConfig() {
+      try {
+        const res = await fetch('/auth/config');
+        if (!res.ok) return;
+        const cfg = await res.json();
+        if (!cfg.local_enabled) {
+          form.style.display = 'none';
+        }
+        if (cfg.oidc_enabled) {
+          ssoLabel.textContent = `Sign in with ${cfg.oidc_display_name || 'SSO'}`;
+          ssoBtn.style.display = 'inline-flex';
+        }
+        if (cfg.local_enabled && cfg.oidc_enabled) {
+          divider.style.display = 'flex';
+        }
+      } catch (_) {}
+    })();
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errBox.style.display = 'none';
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Signing in...';
+
+      try {
+        const res = await fetch('/login', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+          },
+          body: JSON.stringify({
+            username: document.getElementById('username').value,
+            password: document.getElementById('password').value
+          })
+        });
+
+        if (res.ok) {
+          window.location.href = '/';
+          return;
+        }
+
+        let msg = 'Authentication failed.';
+        try {
+          const data = await res.json();
+          if (data && data.error) msg = data.error;
+        } catch (_) {}
+        errBox.textContent = msg;
+        errBox.style.display = 'block';
+      } catch (_) {
+        errBox.textContent = 'Network error while signing in.';
+        errBox.style.display = 'block';
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Sign In';
+      }
+    });
+  </script>
+</body>
+</html>

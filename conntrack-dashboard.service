@@ -5,8 +5,9 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-# Adjust -listen to bind a specific LAN IP and add -netflow-target <collector-ip>:9995 if exporting IPFIX
-ExecStart=/usr/local/bin/conntrack-dashboard -listen :8080 -proc /proc/net/nf_conntrack
+# Reads /etc/conntrack-dashboard/config.json by default (web UI is disabled unless "listen" is set).
+ExecStart=/usr/local/bin/conntrack-dashboard -config /etc/conntrack-dashboard/config.json
+ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=5s
 LimitNOFILE=65536

@@ -64,13 +64,16 @@ func (e *IPFIXExporter) ExportStats(stats *StatsSummary) error {
 
 // flowKey uniquely identifies a conntrack entry across both original and reply (NAT) tuples
 func flowKey(f Flow) string {
-	return fmt.Sprintf("%s|%d|%s|%d|%s|%d|%s|%d|%s|%d|%d",
+	// ICMP entries have no ports, so the echo id is what tells two concurrent
+	// pings between the same hosts apart; without it they would share one
+	// counter baseline and export bogus deltas.
+	return fmt.Sprintf("%s|%d|%s|%d|%s|%d|%s|%d|%s|%d|%d|%d",
 		f.Family, f.ProtocolNum,
 		f.SrcIP, f.SrcPort,
 		f.DstIP, f.DstPort,
 		f.ReplySrcIP, f.ReplySrcPort,
 		f.ReplyDstIP, f.ReplyDstPort,
-		f.Mark)
+		f.Mark, f.ICMPID)
 }
 
 // SendFlows computes flow deltas, attaches flowStartMilliseconds/flowEndMilliseconds and NAT translations, and sends IPFIX Data Sets

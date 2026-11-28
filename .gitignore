@@ -10,3 +10,7 @@ conntrack-dashboard-arm64
 *.swo
 .idea/
 .vscode/
+
+# Local config and TLS material (contain credentials / private keys)
+config.json
+*.pem

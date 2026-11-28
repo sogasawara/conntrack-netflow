@@ -1,0 +1,28 @@
+{
+  "listen": "192.168.1.1:8443",
+  "interval": "5s",
+  "proc": "/proc/net/nf_conntrack",
+  "netflow_target": "",
+  "tls_cert": "/etc/conntrack-dashboard/server.pem",
+  "tls_reload_interval": "30s",
+  "auth": {
+    "username": "admin",
+    "password_hash": "$pbkdf2-sha256$i=310000$REPLACE_WITH_OUTPUT_OF_HASH_PASSWORD",
+    "session_ttl": "24h",
+    "allow_insecure_no_auth": false,
+    "oidc": {
+      "enabled": false,
+      "provider": "google",
+      "display_name": "Google",
+      "issuer_url": "https://accounts.google.com",
+      "client_id": "",
+      "client_secret": "",
+      "redirect_url": "https://router.example.com:8443/auth/oidc/callback",
+      "allowed_emails": [
+        "you@example.com"
+      ],
+      "allowed_domains": [],
+      "allowed_groups": []
+    }
+  }
+}

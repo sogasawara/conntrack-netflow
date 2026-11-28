@@ -13,20 +13,21 @@ import (
 
 // Flow represents a single Netfilter connection tracking entry with NAT, HW Offload, & Interface mapping
 type Flow struct {
-	Family          string   `json:"family"`           // ipv4 or ipv6
-	Protocol        string   `json:"protocol"`         // tcp, udp, icmp, etc.
-	ProtocolNum     int      `json:"protocol_num"`     // IANA protocol number (6, 17, 1, 58, 4, 2, etc.)
-	Timeout         int      `json:"timeout"`          // remaining ttl in seconds
-	State           string   `json:"state"`            // ESTABLISHED, SYN_SENT, UNREPLIED, etc.
-	SrcIP           string   `json:"src_ip"`           // Original source IP (compressed IPv6)
-	DstIP           string   `json:"dst_ip"`           // Original destination IP (compressed IPv6)
-	SrcPort         int      `json:"src_port"`         // Original source port
-	DstPort         int      `json:"dport"`            // Original destination port (alias json)
-	DstPortInt      int      `json:"dst_port"`         // Original destination port
-	ReplySrcIP      string   `json:"reply_src_ip"`     // Reply source IP
-	ReplyDstIP      string   `json:"reply_dst_ip"`     // Reply destination IP
-	ReplySrcPort    int      `json:"reply_src_port"`   // Reply source port
-	ReplyDstPort    int      `json:"reply_dst_port"`   // Reply destination port
+	Family          string   `json:"family"`            // ipv4 or ipv6
+	Protocol        string   `json:"protocol"`          // tcp, udp, icmp, etc.
+	ProtocolNum     int      `json:"protocol_num"`      // IANA protocol number (6, 17, 1, 58, 4, 2, etc.)
+	Timeout         int      `json:"timeout"`           // remaining ttl in seconds
+	State           string   `json:"state"`             // ESTABLISHED, SYN_SENT, UNREPLIED, etc.
+	SrcIP           string   `json:"src_ip"`            // Original source IP (compressed IPv6)
+	DstIP           string   `json:"dst_ip"`            // Original destination IP (compressed IPv6)
+	SrcPort         int      `json:"src_port"`          // Original source port
+	DstPort         int      `json:"dport"`             // Original destination port (alias json)
+	DstPortInt      int      `json:"dst_port"`          // Original destination port
+	ReplySrcIP      string   `json:"reply_src_ip"`      // Reply source IP
+	ReplyDstIP      string   `json:"reply_dst_ip"`      // Reply destination IP
+	ReplySrcPort    int      `json:"reply_src_port"`    // Reply source port
+	ReplyDstPort    int      `json:"reply_dst_port"`    // Reply destination port
+	ICMPID          int      `json:"icmp_id,omitempty"` // ICMP echo identifier (ICMP has no ports)
 	PacketsOrig     int64    `json:"packets_orig"`
 	BytesOrig       int64    `json:"bytes_orig"`
 	PacketsReply    int64    `json:"packets_reply"`
@@ -279,6 +280,10 @@ func parseConntrackLine(line string, ifaceMap map[string]string) (Flow, error) {
 				flow.DstPortInt = p
 			} else {
 				flow.ReplyDstPort = p
+			}
+		case "id":
+			if dir == 0 {
+				flow.ICMPID, _ = strconv.Atoi(val)
 			}
 		case "packets":
 			pkt, _ := strconv.ParseInt(val, 10, 64)

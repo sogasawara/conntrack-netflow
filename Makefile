@@ -4,10 +4,10 @@ BINARY_NAME=conntrack-dashboard
 ROUTER_HOST ?= root@router.local
 
 build:
-	go build -o $(BINARY_NAME) main.go conntrack.go ipfix.go
+	go build -o $(BINARY_NAME) .
 
 build-arm64:
-	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o $(BINARY_NAME)-arm64 main.go conntrack.go ipfix.go
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o $(BINARY_NAME)-arm64 .
 
 deploy: build-arm64
 	ssh $(ROUTER_HOST) "systemctl stop conntrack-dashboard || true"

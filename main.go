@@ -7,10 +7,14 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
+	"os"
+	"os/signal"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -102,7 +106,6 @@ func (s *Server) handleAPIStats(w http.ResponseWriter, r *http.Request) {
 	s.mu.RUnlock()
 
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Access-Control-Allow-Origin", "*")
 
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
@@ -120,7 +123,6 @@ func (s *Server) handleAPIFlows(w http.ResponseWriter, r *http.Request) {
 	s.mu.RUnlock()
 
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Access-Control-Allow-Origin", "*")
 
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
@@ -149,7 +151,9 @@ func (s *Server) handleAPIFlows(w http.ResponseWriter, r *http.Request) {
 		portFilter, _ = strconv.Atoi(portFilterStr)
 	}
 
-	filtered := make([]Flow, 0, len(flows))
+	// Size for the page being returned, not the whole conntrack table, which
+	// can hold hundreds of thousands of entries on a busy router.
+	filtered := make([]Flow, 0, min(limit, len(flows)))
 	for _, f := range flows {
 		if protoFilter != "" && strings.ToLower(f.Protocol) != protoFilter {
 			continue
@@ -200,38 +204,164 @@ func (s *Server) handleAPIFlows(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(filtered)
 }
 
+func buildHTTPHandler(server *Server, authMgr *AuthManager, staticSubFS fs.FS) http.Handler {
+	protectedMux := http.NewServeMux()
+	protectedMux.HandleFunc("/api/stats", server.handleAPIStats)
+	protectedMux.HandleFunc("/api/flows", server.handleAPIFlows)
+	protectedMux.Handle("/", http.FileServer(http.FS(staticSubFS)))
+
+	rootMux := http.NewServeMux()
+	rootMux.HandleFunc("/login", authMgr.HandleLogin)
+	rootMux.HandleFunc("/logout", authMgr.HandleLogout)
+	rootMux.HandleFunc("/auth/config", authMgr.HandleAuthConfig)
+	if authMgr.oidc != nil {
+		rootMux.HandleFunc("/auth/oidc/login", authMgr.oidc.HandleLogin)
+		rootMux.HandleFunc("/auth/oidc/callback", authMgr.oidc.HandleCallback)
+	}
+	rootMux.Handle("/", authMgr.Middleware(protectedMux))
+	return rootMux
+}
+
 func main() {
-	listenFlag := flag.String("listen", ":8080", "Address:Port to listen on (e.g. 192.168.1.1:8080, or empty to disable HTTP)")
-	noHTTPFlag := flag.Bool("no-http", false, "Run headless IPFIX exporter only (disables web dashboard and HTTP server)")
+	configFlag := flag.String("config", DefaultConfigPath, "Path to JSON config file")
+	hashPasswordFlag := flag.Bool("hash-password", false, "Read password from stdin, print PBKDF2-SHA256 hash, and exit")
+	listenFlag := flag.String("listen", "", "Address:Port to listen on for the web UI (empty disables HTTP/HTTPS)")
+	noHTTPFlag := flag.Bool("no-http", false, "Run headless IPFIX exporter only (disables web dashboard even if listen is set in config)")
 	intervalFlag := flag.Duration("interval", 5*time.Second, "Conntrack polling & IPFIX export interval (e.g. 5s)")
 	procFlag := flag.String("proc", "/proc/net/nf_conntrack", "Path to nf_conntrack proc file")
 	netflowFlag := flag.String("netflow-target", "", "Target NetFlow/IPFIX collector host:port (e.g. 192.168.1.10:9995)")
+	tlsCertFlag := flag.String("tls-cert", "", "Path to HAProxy-style combined PEM file (certificate chain + private key)")
+	tlsReloadFlag := flag.Duration("tls-reload-interval", 30*time.Second, "How often to check tls-cert for changes on disk")
+	authUserFlag := flag.String("auth-user", "", "Override web UI username from config")
 	flag.Parse()
 
-	headless := *noHTTPFlag || *listenFlag == ""
-	server := NewServer(*listenFlag, *procFlag, *netflowFlag, headless)
-	server.startBackgroundCollector(*intervalFlag)
+	if *hashPasswordFlag {
+		pw, err := ReadPasswordFromInput(os.Stdin, os.Stderr)
+		if err != nil {
+			log.Fatalf("Failed to read password: %v", err)
+		}
+		hash, err := HashPassword(pw)
+		if err != nil {
+			log.Fatalf("Failed to hash password: %v", err)
+		}
+		fmt.Println(hash)
+		return
+	}
 
-	if *netflowFlag != "" {
-		fmt.Printf("Streaming IPFIX NetFlow records (with NAT translations) to UDP %s every %s\n", *netflowFlag, *intervalFlag)
+	// SIGHUP's default action terminates the process, and systemd counts that
+	// as a clean exit, so "systemctl reload" would silently stop a daemon that
+	// has no TLS certificate to reload. Ignore it here; the certificate watcher
+	// re-registers for SIGHUP when TLS is enabled.
+	signal.Ignore(syscall.SIGHUP)
+
+	explicitFlags := make(map[string]bool)
+	flag.Visit(func(f *flag.Flag) {
+		explicitFlags[f.Name] = true
+	})
+
+	cfg, err := LoadConfig(*configFlag, explicitFlags["config"])
+	if err != nil {
+		log.Fatalf("Failed to load config: %v", err)
+	}
+
+	if explicitFlags["listen"] {
+		cfg.Listen = *listenFlag
+	}
+	if explicitFlags["no-http"] {
+		cfg.NoHTTP = *noHTTPFlag
+	}
+	if explicitFlags["interval"] {
+		cfg.Interval = intervalFlag.String()
+	}
+	if explicitFlags["proc"] {
+		cfg.Proc = *procFlag
+	}
+	if explicitFlags["netflow-target"] {
+		cfg.NetflowTarget = *netflowFlag
+	}
+	if explicitFlags["tls-cert"] {
+		cfg.TLSCert = *tlsCertFlag
+	}
+	if explicitFlags["tls-reload-interval"] {
+		cfg.TLSReloadInterval = tlsReloadFlag.String()
+	}
+	if explicitFlags["auth-user"] && *authUserFlag != "" {
+		cfg.Auth.Username = *authUserFlag
+	}
+
+	pollInterval, err := ParseDurationField("interval", cfg.Interval)
+	if err != nil {
+		log.Fatalf("%v", err)
+	}
+	tlsReloadInterval, err := ParseDurationField("tls_reload_interval", cfg.TLSReloadInterval)
+	if err != nil {
+		log.Fatalf("%v", err)
+	}
+
+	headless := cfg.NoHTTP || cfg.Listen == ""
+	server := NewServer(cfg.Listen, cfg.Proc, cfg.NetflowTarget, headless)
+	server.startBackgroundCollector(pollInterval)
+
+	if server.ipfixExporter != nil {
+		fmt.Printf("Streaming IPFIX NetFlow records (with NAT translations) to UDP %s every %s\n", cfg.NetflowTarget, pollInterval)
+	} else if cfg.NetflowTarget != "" && headless {
+		// With no web UI the exporter is the daemon's only job; exit so the
+		// service manager retries instead of idling forever.
+		log.Fatalf("IPFIX exporter to %s could not be initialized and the web UI is disabled; nothing to do", cfg.NetflowTarget)
 	}
 
 	if headless {
-		fmt.Println("Running in headless IPFIX exporter mode (HTTP dashboard disabled)")
+		fmt.Println("Running in headless mode (web dashboard disabled by default; configure 'listen' or pass -listen to enable)")
+		if cfg.NetflowTarget == "" {
+			log.Printf("[WARN] Neither 'listen' nor 'netflow_target' is configured; the daemon has nothing to serve or export")
+		}
 		select {}
 	}
 
-	mux := http.NewServeMux()
-
-	mux.HandleFunc("/api/stats", server.handleAPIStats)
-	mux.HandleFunc("/api/flows", server.handleAPIFlows)
-
+	loginHTML, err := staticFS.ReadFile("static/login.html")
+	if err != nil {
+		log.Fatalf("Failed to load embedded login page: %v", err)
+	}
 	subFS, err := fs.Sub(staticFS, "static")
 	if err != nil {
 		log.Fatalf("Failed to load static embed filesystem: %v", err)
 	}
-	mux.Handle("/", http.FileServer(http.FS(subFS)))
 
-	fmt.Printf("Starting Conntrack Dashboard service on http://%s\n", *listenFlag)
-	log.Fatal(http.ListenAndServe(*listenFlag, mux))
+	tlsEnabled := cfg.TLSCert != ""
+	authMgr, err := NewAuthManager(cfg.Auth, tlsEnabled, loginHTML)
+	if err != nil {
+		log.Fatalf("Authentication configuration error: %v", err)
+	}
+
+	httpSrv := &http.Server{
+		Addr:              cfg.Listen,
+		Handler:           buildHTTPHandler(server, authMgr, subFS),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+
+	if tlsEnabled {
+		reloader, err := NewCertReloader(cfg.TLSCert)
+		if err != nil {
+			log.Fatalf("Failed to initialize TLS certificate %s: %v", cfg.TLSCert, err)
+		}
+		reloader.StartWatcher(tlsReloadInterval)
+		defer reloader.Stop()
+
+		httpSrv.TLSConfig = reloader.TLSConfig()
+		ln, err := net.Listen("tcp", cfg.Listen)
+		if err != nil {
+			log.Fatalf("Failed to listen on %s: %v", cfg.Listen, err)
+		}
+		fmt.Printf("Starting Conntrack Dashboard service on https://%s (auto-reloading %s every %s)\n", cfg.Listen, cfg.TLSCert, tlsReloadInterval)
+		log.Fatal(httpSrv.ServeTLS(ln, "", ""))
+	}
+
+	if authMgr.enabled {
+		log.Printf("[WARN] Web UI is serving over plain HTTP without TLS; consider configuring tls_cert for encrypted login and Secure cookies")
+	}
+	fmt.Printf("Starting Conntrack Dashboard service on http://%s\n", cfg.Listen)
+	log.Fatal(httpSrv.ListenAndServe())
 }

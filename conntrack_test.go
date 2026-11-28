@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"net"
+	"strings"
 	"testing"
 )
 
@@ -30,6 +31,19 @@ func TestParseConntrackLines(t *testing.T) {
 	}
 	if !f1.IsNAT || f1.NATType != "SNAT" || f1.TranslatedIP != "203.0.113.10" {
 		t.Errorf("expected SNAT to 203.0.113.10, got IsNAT=%v NATType=%s TranslatedIP=%s", f1.IsNAT, f1.NATType, f1.TranslatedIP)
+	}
+
+	// Two concurrent pings between the same hosts differ only by ICMP id and
+	// must not collapse onto one IPFIX tracking key.
+	if f1.ICMPID != 19270 {
+		t.Errorf("expected ICMP id 19270, got %d", f1.ICMPID)
+	}
+	otherPing, err := parseConntrackLine(strings.ReplaceAll(icmpLine, "id=19270", "id=19271"), ifaceMap)
+	if err != nil {
+		t.Fatalf("unexpected error parsing second icmp line: %v", err)
+	}
+	if flowKey(f1) == flowKey(otherPing) {
+		t.Errorf("expected distinct flow keys for ICMP ids 19270 and 19271, both were %q", flowKey(f1))
 	}
 
 	// 2. PPE Offloaded TCP line (no timeout or TCP state token before src=)
