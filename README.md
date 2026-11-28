@@ -147,6 +147,23 @@ Create `/etc/conntrack-dashboard/config.json` on your target host, then deploy v
 make deploy ROUTER_HOST=root@your-router
 ```
 
+## Packages (`.deb` / `.rpm`)
+
+Prebuilt `.deb` and `.rpm` packages (`amd64`/`x86_64` and `arm64`/`aarch64`) are published on tagged GitHub releases, or you can build them locally with `nfpm`:
+
+```bash
+make package VERSION=0.1.0
+# Outputs dist/conntrack-dashboard_*.deb and dist/conntrack-dashboard-*.rpm
+```
+
+Install on Debian/Ubuntu or RHEL/Fedora/Alma:
+
+```bash
+sudo apt install ./dist/conntrack-dashboard_0.1.0_arm64.deb
+# or:
+sudo dnf install ./dist/conntrack-dashboard-0.1.0-1.x86_64.rpm
+```
+
 ## Testing
 
 ```bash

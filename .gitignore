@@ -1,6 +1,7 @@
 # Binaries
 conntrack-dashboard
 conntrack-dashboard-arm64
+dist/
 *.exe
 *.test
 
