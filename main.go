@@ -100,6 +100,11 @@ func (s *Server) startBackgroundCollector(interval time.Duration) {
 }
 
 func (s *Server) handleAPIStats(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	s.mu.RLock()
 	stats := s.lastStats
 	err := s.lastErr
@@ -117,6 +122,11 @@ func (s *Server) handleAPIStats(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAPIFlows(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	s.mu.RLock()
 	flows := s.lastFlows
 	err := s.lastErr

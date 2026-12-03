@@ -331,6 +331,17 @@ func TestAuthHTTPFlowAndRateLimiting(t *testing.T) {
 		t.Fatalf("expected 200 and TotalFlows=42, got %d and %+v", resp.StatusCode, stats)
 	}
 
+	// 6b. Non-GET requests to the JSON API are rejected (not silently served).
+	methReq, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/stats", nil)
+	resp, err = client.Do(methReq)
+	if err != nil {
+		t.Fatalf("POST /api/stats: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 405 for POST /api/stats, got %d", resp.StatusCode)
+	}
+
 	// 7. Tampered cookie is rejected
 	tamperReq, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/flows", nil)
 	tamperReq.AddCookie(&http.Cookie{Name: sessionCookieName, Value: sessionCookie.Value + "x"})
@@ -481,5 +492,40 @@ func TestCombinedPEMCertAutoReload(t *testing.T) {
 	}
 	if got := fetchSerial(); got.Int64() != 202 {
 		t.Fatalf("expected last valid cert 202 to stay active on reload failure, got %d", got.Int64())
+	}
+}
+
+func TestTrustProxyHeaders(t *testing.T) {
+	base := AuthConfig{Username: "admin", Password: "pw", SessionTTL: "1h"}
+
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.RemoteAddr = "192.0.2.10:5555"
+	req.Header.Set("X-Forwarded-For", "203.0.113.99, 192.0.2.1")
+	req.Header.Set("X-Forwarded-Proto", "https")
+
+	// Default: proxy headers are ignored; only RemoteAddr and TLS decide.
+	def, err := NewAuthManager(base, false, []byte("login"))
+	if err != nil {
+		t.Fatalf("NewAuthManager default: %v", err)
+	}
+	if got := def.clientIP(req); got != "192.0.2.10" {
+		t.Errorf("expected RemoteAddr IP when trust disabled, got %q", got)
+	}
+	if def.secureCookieFor(req) {
+		t.Errorf("expected non-Secure cookie when trust disabled and no TLS")
+	}
+
+	// Enabled: honor the left-most X-Forwarded-For and X-Forwarded-Proto.
+	trusted := base
+	trusted.TrustProxyHeaders = true
+	mgr, err := NewAuthManager(trusted, false, []byte("login"))
+	if err != nil {
+		t.Fatalf("NewAuthManager trusted: %v", err)
+	}
+	if got := mgr.clientIP(req); got != "203.0.113.99" {
+		t.Errorf("expected left-most XFF IP, got %q", got)
+	}
+	if !mgr.secureCookieFor(req) {
+		t.Errorf("expected Secure cookie for X-Forwarded-Proto: https")
 	}
 }

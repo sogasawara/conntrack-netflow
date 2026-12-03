@@ -10,6 +10,7 @@
     "password_hash": "$pbkdf2-sha256$i=310000$REPLACE_WITH_OUTPUT_OF_HASH_PASSWORD",
     "session_ttl": "24h",
     "allow_insecure_no_auth": false,
+    "trust_proxy_headers": false,
     "oidc": {
       "enabled": false,
       "provider": "google",

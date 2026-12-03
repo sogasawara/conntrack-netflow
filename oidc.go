@@ -253,7 +253,7 @@ func (o *OIDCProvider) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		MaxAge:   int(oidcTxTTL.Seconds()),
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
-		Secure:   o.auth.secureCookie || r.TLS != nil,
+		Secure:   o.auth.secureCookieFor(r),
 	})
 
 	authURL, err := url.Parse(disc.AuthorizationEndpoint)
@@ -292,7 +292,7 @@ func (o *OIDCProvider) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		MaxAge:   -1,
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
-		Secure:   o.auth.secureCookie || r.TLS != nil,
+		Secure:   o.auth.secureCookieFor(r),
 	})
 
 	if providerErr := r.URL.Query().Get("error"); providerErr != "" {
@@ -435,6 +435,11 @@ func (o *OIDCProvider) exchangeCode(ctx context.Context, tokenEndpoint, code, ve
 }
 
 func (o *OIDCProvider) validateIDTokenClaims(idToken, expectedNonce string) (*oidcIDTokenClaims, error) {
+	// The JWT signature is intentionally not verified here: this token is
+	// received directly from the token endpoint over the TLS back-channel
+	// (OIDC Core 3.1.3.7 permits relying on TLS server validation in that
+	// case), and the caller additionally requires the /userinfo "sub" claim
+	// to match these claims before minting a session.
 	parts := strings.Split(idToken, ".")
 	if len(parts) != 3 {
 		return nil, errors.New("malformed id_token JWT")

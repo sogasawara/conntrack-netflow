@@ -191,3 +191,39 @@ func TestIPFIXExporterNATAndTimestamps(t *testing.T) {
 		t.Errorf("invalid timestamps: startMs=%d endMs=%d", startMs, endMs)
 	}
 }
+
+func TestIsPrivateIP(t *testing.T) {
+	private := []string{
+		"10.0.0.1",
+		"172.16.0.1",
+		"172.31.255.254",
+		"192.168.1.1",
+		"100.64.0.1",  // RFC 6598 CGNAT
+		"127.0.0.1",   // loopback
+		"169.254.1.1", // link-local
+		"fd00::1",     // IPv6 unique-local (fd)
+		"fc00::1",     // IPv6 unique-local (fc) - previously missed
+		"fe80::1",     // IPv6 link-local
+		"::1",         // IPv6 loopback
+	}
+	for _, ip := range private {
+		if !isPrivateIP(ip) {
+			t.Errorf("expected %s to be classified as private/local", ip)
+		}
+	}
+
+	public := []string{
+		"8.8.8.8",
+		"172.32.0.1",  // just outside 172.16/12
+		"100.128.0.1", // just outside 100.64/10
+		"1.1.1.1",
+		"2001:db8::1",     // documentation range, not private
+		"2606:4700::1111", // Cloudflare
+		"not-an-ip",
+	}
+	for _, ip := range public {
+		if isPrivateIP(ip) {
+			t.Errorf("expected %s NOT to be classified as private/local", ip)
+		}
+	}
+}

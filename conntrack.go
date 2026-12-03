@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"sort"
 	"strconv"
@@ -513,21 +514,32 @@ func classifyIPs(src, dst string) (localIP, remoteIP string) {
 	return localIP, remoteIP
 }
 
+// privatePrefixes enumerates the ranges treated as "local" for direction
+// classification: RFC 1918, RFC 6598 CGNAT/shared space, loopback and
+// link-local for IPv4, plus IPv6 unique-local (fc00::/7), link-local
+// (fe80::/10) and loopback. Using CIDR matching avoids the previous
+// string-prefix heuristics, which missed fc00::/7 and miscounted edge cases.
+var privatePrefixes = []netip.Prefix{
+	netip.MustParsePrefix("10.0.0.0/8"),     // RFC 1918
+	netip.MustParsePrefix("172.16.0.0/12"),  // RFC 1918
+	netip.MustParsePrefix("192.168.0.0/16"), // RFC 1918
+	netip.MustParsePrefix("100.64.0.0/10"),  // RFC 6598 CGNAT / shared
+	netip.MustParsePrefix("127.0.0.0/8"),    // IPv4 loopback
+	netip.MustParsePrefix("169.254.0.0/16"), // IPv4 link-local
+	netip.MustParsePrefix("fc00::/7"),       // IPv6 unique-local
+	netip.MustParsePrefix("fe80::/10"),      // IPv6 link-local
+	netip.MustParsePrefix("::1/128"),        // IPv6 loopback
+}
+
 func isPrivateIP(ipStr string) bool {
-	if strings.HasPrefix(ipStr, "192.168.") ||
-		strings.HasPrefix(ipStr, "10.") ||
-		strings.HasPrefix(ipStr, "127.") ||
-		strings.HasPrefix(ipStr, "fe80:") ||
-		strings.HasPrefix(ipStr, "fd") {
-		return true
+	addr, err := netip.ParseAddr(ipStr)
+	if err != nil {
+		return false
 	}
-	if strings.HasPrefix(ipStr, "172.") {
-		parts := strings.Split(ipStr, ".")
-		if len(parts) >= 2 {
-			octet2, _ := strconv.Atoi(parts[1])
-			if octet2 >= 16 && octet2 <= 31 {
-				return true
-			}
+	addr = addr.Unmap()
+	for _, p := range privatePrefixes {
+		if p.Contains(addr) {
+			return true
 		}
 	}
 	return false

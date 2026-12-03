@@ -53,6 +53,12 @@ sudo chmod 600 /etc/conntrack-dashboard/config.json
 
 Unknown keys in `config.json` are rejected at startup, so a misspelled setting fails loudly instead of being silently ignored. `auth.session_secret` is optional: when omitted, a random secret is generated at each start (existing sessions are invalidated on restart); if you set one, it must be at least 32 characters.
 
+### Reverse Proxy Deployments
+
+By default the daemon trusts only the TCP peer address: the login rate limiter keys on `RemoteAddr`, and session/OIDC cookies get the `Secure` flag only when the daemon itself serves TLS (`tls_cert`). If you run the dashboard behind a TLS-terminating reverse proxy, set `auth.trust_proxy_headers: true` so the daemon honors `X-Forwarded-For` (for rate limiting) and `X-Forwarded-Proto: https` (for `Secure` cookies).
+
+> ⚠️ Only enable `trust_proxy_headers` when the dashboard is reachable **exclusively** through the trusted proxy. If clients can reach the daemon directly, they can spoof `X-Forwarded-For` to evade login rate limiting.
+
 ## SSO Setup (Google OAuth & Okta / OIDC)
 
 `auth.oidc` implements OpenID Connect Authorization Code Flow + PKCE (`S256`) using discovery (`/.well-known/openid-configuration`), `id_token` claim checks (`iss`, `aud`, `nonce`, `exp`), and `/userinfo` verification over HTTPS.

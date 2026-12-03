@@ -201,18 +201,19 @@ func (l *loginRateLimiter) reset(ip string) {
 
 // AuthManager handles credential verification, OIDC SSO, and signed HttpOnly session cookies.
 type AuthManager struct {
-	enabled       bool
-	localEnabled  bool
-	username      string
-	passwordHash  string
-	plainPassword string
-	sessionSecret []byte
-	sessionTTL    time.Duration
-	secureCookie  bool
-	loginHTML     []byte
-	limiter       *loginRateLimiter
-	oidc          *OIDCProvider
-	now           func() time.Time
+	enabled           bool
+	localEnabled      bool
+	username          string
+	passwordHash      string
+	plainPassword     string
+	sessionSecret     []byte
+	sessionTTL        time.Duration
+	secureCookie      bool
+	trustProxyHeaders bool
+	loginHTML         []byte
+	limiter           *loginRateLimiter
+	oidc              *OIDCProvider
+	now               func() time.Time
 }
 
 // NewAuthManager initializes authentication for the web UI.
@@ -261,17 +262,18 @@ func NewAuthManager(cfg AuthConfig, tlsEnabled bool, loginHTML []byte) (*AuthMan
 	}
 
 	mgr := &AuthManager{
-		enabled:       true,
-		localEnabled:  localEnabled,
-		username:      cfg.Username,
-		passwordHash:  cfg.PasswordHash,
-		plainPassword: cfg.Password,
-		sessionSecret: secret,
-		sessionTTL:    ttl,
-		secureCookie:  tlsEnabled,
-		loginHTML:     loginHTML,
-		limiter:       newLoginRateLimiter(),
-		now:           time.Now,
+		enabled:           true,
+		localEnabled:      localEnabled,
+		username:          cfg.Username,
+		passwordHash:      cfg.PasswordHash,
+		plainPassword:     cfg.Password,
+		sessionSecret:     secret,
+		sessionTTL:        ttl,
+		secureCookie:      tlsEnabled,
+		trustProxyHeaders: cfg.TrustProxyHeaders,
+		loginHTML:         loginHTML,
+		limiter:           newLoginRateLimiter(),
+		now:               time.Now,
 	}
 
 	if oidcEnabled {
@@ -383,7 +385,7 @@ func (a *AuthManager) setSessionCookieForUser(w http.ResponseWriter, r *http.Req
 		MaxAge:   int(a.sessionTTL.Seconds()),
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
-		Secure:   a.secureCookie || r.TLS != nil,
+		Secure:   a.secureCookieFor(r),
 	})
 }
 
@@ -396,16 +398,45 @@ func (a *AuthManager) clearSessionCookie(w http.ResponseWriter, r *http.Request)
 		MaxAge:   -1,
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
-		Secure:   a.secureCookie || r.TLS != nil,
+		Secure:   a.secureCookieFor(r),
 	})
 }
 
-func clientIPFromRequest(r *http.Request) string {
+// clientIP returns the client address used for rate limiting. When
+// trust_proxy_headers is enabled, the left-most X-Forwarded-For (or X-Real-IP)
+// entry set by the fronting proxy is used; otherwise only RemoteAddr is trusted.
+func (a *AuthManager) clientIP(r *http.Request) string {
+	if a.trustProxyHeaders {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			if first := strings.TrimSpace(strings.Split(xff, ",")[0]); first != "" {
+				if ip := net.ParseIP(first); ip != nil {
+					return ip.String()
+				}
+				return first
+			}
+		}
+		if xr := strings.TrimSpace(r.Header.Get("X-Real-IP")); xr != "" {
+			if ip := net.ParseIP(xr); ip != nil {
+				return ip.String()
+			}
+			return xr
+		}
+	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
 	}
 	return host
+}
+
+// secureCookieFor reports whether session cookies should carry the Secure flag
+// for this request. When trust_proxy_headers is enabled, an https
+// X-Forwarded-Proto from the fronting proxy is honored.
+func (a *AuthManager) secureCookieFor(r *http.Request) bool {
+	if a.secureCookie || r.TLS != nil {
+		return true
+	}
+	return a.trustProxyHeaders && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 }
 
 func setSecurityHeaders(w http.ResponseWriter) {
@@ -463,7 +494,7 @@ func (a *AuthManager) HandleLogin(w http.ResponseWriter, r *http.Request) {
 			writeLoginError(w, r, http.StatusForbidden, "Local password login is disabled; sign in with SSO.")
 			return
 		}
-		ip := clientIPFromRequest(r)
+		ip := a.clientIP(r)
 		if !a.limiter.allow(ip) {
 			writeLoginError(w, r, http.StatusTooManyRequests, "Too many failed login attempts. Please wait a minute and try again.")
 			return

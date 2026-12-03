@@ -36,6 +36,7 @@ type AuthConfig struct {
 	SessionSecret       string     `json:"session_secret,omitempty"`
 	SessionTTL          string     `json:"session_ttl"`
 	AllowInsecureNoAuth bool       `json:"allow_insecure_no_auth"`
+	TrustProxyHeaders   bool       `json:"trust_proxy_headers"`
 	OIDC                OIDCConfig `json:"oidc"`
 }
 
